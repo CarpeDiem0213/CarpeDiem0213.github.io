@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>线性 Todo · 看板 + 线性阶段</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Supabase 客户端（浏览器直连，数据全程客户端加密） -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- 访问密码门：校验通过后才加载数据 -->
+  <div id="gate" class="gate">
+    <div class="gate-card">
+      <div class="gate-logo">C</div>
+      <div class="gate-title">线性 Todo</div>
+      <div class="gate-sub">请输入访问密码</div>
+      <input id="gate-pwd" class="gate-input" type="password" placeholder="访问密码" autocomplete="off" />
+      <button id="gate-btn" class="gate-btn">进入</button>
+      <div id="gate-err" class="gate-err"></div>
+    </div>
+  </div>
+
+  <div class="layout">
+
+    <!-- 左侧边栏（Todoist 风格） -->
+    <aside class="sidebar" id="sidebar">
+      <div class="side-user">
+        <div class="avatar">C</div>
+        <span class="user-name">Carpe <span class="caret">▾</span></span>
+      </div>
+
+      <nav class="side-nav">
+        <a class="nav-item" id="btn-log"><span class="ico">📋</span><span>日志</span></a>
+      </nav>
+
+      <div class="side-section">我的项目</div>
+      <div class="side-projects" id="side-projects">
+        <!-- 由 app.js 渲染 -->
+      </div>
+
+    </aside>
+
+    <!-- 右侧内容 -->
+    <div class="content">
+      <!-- 顶栏：面包屑 + 工具按钮 -->
+      <header class="topbar">
+        <nav class="crumbs">
+          <span class="crumb-back">‹</span>
+          <span class="crumb-cur">我的项目</span>
+        </nav>
+        <div class="top-actions">
+          <input id="search" class="search" type="text" placeholder="搜索任务 / 步骤…" />
+          <button id="btn-ima" class="btn primary">💾 备份到 ima</button>
+        </div>
+      </header>
+
+      <!-- 视图切换 tabs -->
+      <div class="view-tabs">
+        <button class="view-tab active" data-view="board">看板</button>
+        <button class="view-tab" data-view="calendar">日历</button>
+        <button class="view-tab" data-view="today">今日任务</button>
+        <div class="view-tabs-right">
+          <button id="btn-add-board" class="btn small">＋ 新版块</button>
+        </div>
+      </div>
+
+      <!-- 看板 -->
+      <main id="view-board" class="board"></main>
+      <!-- 项目详情：一列 = 一个任务，纵向展开完整线性流水线 -->
+      <section id="view-project" class="proj-view hidden"></section>
+      <section id="view-calendar" class="view hidden"></section>
+      <section id="view-today" class="view hidden"></section>
+    </div>
+  </div>
+
+  <!-- 任务详情弹窗 -->
+  <div id="task-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <div class="modal-crumb" id="task-crumb"></div>
+          <input id="task-title" class="modal-title-input" />
+        </div>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <textarea id="task-desc" class="modal-desc" placeholder="任务说明…"></textarea>
+
+      <div class="field-row">
+        <label class="field-label" for="task-due">截止日期</label>
+        <input id="task-due" type="date" class="modal-date" />
+      </div>
+
+      <div class="steps-head">
+        <span>线性流程（按顺序解锁，完成上一步才显示下一步）</span>
+        <button id="btn-add-step" class="btn small">＋ 步骤</button>
+      </div>
+      <div id="steps" class="steps"></div>
+
+      <div class="modal-foot">
+        <button id="btn-del-task" class="btn danger">删除任务</button>
+        <button class="btn" data-close>完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作日志弹窗 -->
+  <div id="log-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>操作日志 · 避坑与教学</h2>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <div id="log-list" class="log-list"></div>
+    </div>
+  </div>
+
+  <!-- ima 备份弹窗 -->
+  <div id="ima-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>备份到 ima 知识库</h2>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <p class="hint">下方为自动生成的总结（当前状态 + 操作审计）。复制后在 WorkBuddy 中让我推送到 ima，即可作为避坑手册与员工教学素材。</p>
+      <textarea id="ima-md" class="ima-md" readonly></textarea>
+      <div class="modal-foot">
+        <button id="btn-copy-ima" class="btn">复制</button>
+        <button id="btn-download-ima" class="btn">下载 .md</button>
+        <button class="btn primary" data-close>知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新版块弹窗 -->
+  <div id="board-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h2>新建版块</h2><button class="icon-btn" data-close>✕</button></div>
+      <div class="field-row" style="padding:18px 18px 0;">
+        <label class="field-label">名称</label>
+        <input id="board-name" class="modal-date" style="flex:1;" placeholder="例如：内衣 / 服务…" />
+      </div>
+      <div class="modal-foot">
+        <button class="btn danger" data-close>取消</button>
+        <button id="btn-save-board" class="btn primary">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建任务弹窗 -->
+  <div id="task-new-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h2>新建任务</h2><button class="icon-btn" data-close>✕</button></div>
+      <div class="field-row" style="padding:18px 18px 0;">
+        <label class="field-label">标题</label>
+        <input id="new-task-title" class="modal-date" style="flex:1;" placeholder="任务标题…" />
+      </div>
+      <div class="field-row" style="padding:12px 18px 0;">
+        <label class="field-label">版块</label>
+        <select id="new-task-board" class="modal-date" style="flex:1;"></select>
+      </div>
+      <div class="modal-foot">
+        <button class="btn danger" data-close>取消</button>
+        <button id="btn-save-task" class="btn primary">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./config.js"></script>
+  <script src="./store.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
