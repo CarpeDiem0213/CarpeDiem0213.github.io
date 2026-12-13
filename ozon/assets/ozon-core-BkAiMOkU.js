@@ -1,0 +1,1 @@
+var e={minPercent:0,maxPercent:6,maxExclusive:!1,reply:`Спасибо за ваш выбор и с вас хороший отзыв!🤍`,version:`up-to-6-v3`};function t(e=Date.now()){return new Date(new Date(e).getTime()+3*36e5).toISOString().slice(0,10)}function n(e,t){return new Date(Date.parse(e+`T12:00:00Z`)+t*864e5).toISOString().slice(0,10)}export{t as n,n as r,e as t};

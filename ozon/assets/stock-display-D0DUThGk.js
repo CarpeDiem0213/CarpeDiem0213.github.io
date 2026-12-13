@@ -1,0 +1,1 @@
+import{X as e,ct as t}from"./index-cvPB-iyp.js";var n=e();function r({available:e,offerId:r}){let i=t(r);return(0,n.jsxs)(n.Fragment,{children:[(0,n.jsx)(`strong`,{children:e==null?`库存无数据`:`${e===0?`归零`:`没归零`} · ${e} 件`}),i&&(0,n.jsxs)(`small`,{children:[`АГРОПАРК `,i.total,` 件`]})]})}export{r as t};
