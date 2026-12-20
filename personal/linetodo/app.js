@@ -83,13 +83,25 @@ const generateBackupMarkdown = (doc) => {
   for (const o of doc.operations) md += `- [${o.created_at}] ${o.summary}${o.lesson ? ` ｜ 经验：${o.lesson}` : ''}\n`;
   return md;
 };
+// Keep array order and persisted positions in sync, including partial lists.
+const applyOrder = (items, ids = []) => {
+  const remaining = new Map(items.map(item => [item.id, item]));
+  let index = 0;
+  for (const id of ids) {
+    if (!remaining.has(id)) continue;
+    items[index++] = remaining.get(id);
+    remaining.delete(id);
+  }
+  for (const item of remaining.values()) items[index++] = item;
+  items.forEach((item, i) => item.position = i + 1);
+};
+
 const insertStep = (doc, t, title, description, afterStepId, nextId) => {
-  const ids = t.steps.map(s => s.id);
-  let insertIndex = ids.length;
-  if (afterStepId != null) { const i = ids.indexOf(afterStepId); if (i >= 0) insertIndex = i + 1; }
+  let insertIndex = t.steps.length;
+  if (afterStepId != null) { const i = t.steps.findIndex(s => s.id === afterStepId); if (i >= 0) insertIndex = i + 1; }
   const newId = nextId('step');
   t.steps.splice(insertIndex, 0, { id: newId, title, description, position: insertIndex + 1, note: '', done: false, done_at: null });
-  t.steps.forEach((s, i) => s.position = i + 1);
+  for (let i = insertIndex + 1; i < t.steps.length; i++) t.steps[i].position = i + 1;
   return newId;
 };
 
@@ -109,7 +121,7 @@ const api = async (method, url, body) => {
   const findStep = (id) => { for (const b of doc.boards) for (const t of b.tasks) { const s = t.steps.find(x => x.id === id); if (s) return s; } return null; };
   const m = (re) => url.match(re);
 
-  if (path === '/api/state') return recompute(doc.boards);
+  if (path === '/api/state') return recompute(doc.boards).map(b => ({ ...b, tasks: b.tasks.slice() }));
   if (path === '/api/operations') return doc.operations.slice();
   if (path === '/api/ima/backup') return { markdown: generateBackupMarkdown(doc) };
   if (path === '/api/today') return getToday(doc);
@@ -122,7 +134,7 @@ const api = async (method, url, body) => {
     logOp(`新建版块「${name}」`); persist(); return { id, name, position: doc.boards.length };
   }
   if ((mm = m(/^\/api\/boards\/order$/)) && method === 'PUT') {
-    (body.ids || []).forEach((id, i) => { const b = findBoard(id); if (b) b.position = i + 1; }); persist(); return { ids: body.ids };
+    applyOrder(doc.boards, body.ids); persist(); return { ids: body.ids };
   }
   if ((mm = m(/^\/api\/boards\/(\d+)$/)) && method === 'PUT') {
     const b = findBoard(+mm[1]); if (!b) throw new Error('版块不存在');
@@ -157,7 +169,7 @@ const api = async (method, url, body) => {
   }
   if ((mm = m(/^\/api\/tasks\/order$/)) && method === 'PUT') {
     const b = findBoard(+body.boardId);
-    if (b) { const map = new Map(b.tasks.map(t => [t.id, t])); (body.ids || []).forEach((id, i) => { const t = map.get(id); if (t) t.position = i + 1; }); persist(); }
+    if (b) { applyOrder(b.tasks, body.ids); persist(); }
     return { boardId: body.boardId, ids: body.ids };
   }
   if ((mm = m(/^\/api\/tasks\/(\d+)\/steps$/)) && method === 'POST') {
@@ -181,12 +193,12 @@ const api = async (method, url, body) => {
   }
   if ((mm = m(/^\/api\/steps\/(\d+)$/)) && method === 'DELETE') {
     const s = findStep(+mm[1]); if (!s) throw new Error('步骤不存在');
-    for (const b of doc.boards) for (const t of b.tasks) { const i = t.steps.findIndex(x => x.id === +mm[1]); if (i >= 0) { t.steps.splice(i, 1); logOp(`删除任务「${t.title}」的步骤「${s.title}」`); break; } }
+    for (const b of doc.boards) for (const t of b.tasks) { const i = t.steps.findIndex(x => x.id === +mm[1]); if (i >= 0) { t.steps.splice(i, 1); t.steps.forEach((step, j) => step.position = j + 1); logOp(`删除任务「${t.title}」的步骤「${s.title}」`); break; } }
     persist(); return { id: +mm[1] };
   }
   if ((mm = m(/^\/api\/steps\/order$/)) && method === 'PUT') {
     const t = findTask(+body.taskId);
-    if (t) { const map = new Map(t.steps.map(s => [s.id, s])); (body.ids || []).forEach((id, i) => { const s = map.get(id); if (s) s.position = i + 1; }); persist(); }
+    if (t) { applyOrder(t.steps, body.ids); persist(); }
     return { taskId: body.taskId, ids: body.ids };
   }
   throw new Error('未知请求: ' + method + ' ' + url);
