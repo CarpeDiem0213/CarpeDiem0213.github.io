@@ -810,25 +810,56 @@ $('#btn-download-ima').addEventListener('click', () => {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// 启动：先显示密码门，校验通过后才加载数据
-const gate = document.getElementById('gate');
-const gatePwd = document.getElementById('gate-pwd');
-const gateBtn = document.getElementById('gate-btn');
-const gateErr = document.getElementById('gate-err');
-const showGateErr = (msg) => { gateErr.textContent = msg; };
-async function doUnlock() {
-  const pwd = gatePwd.value;
-  if (!pwd) { showGateErr('请输入访问密码'); return; }
-  gateBtn.disabled = true; gateBtn.textContent = '校验中…';
-  try {
-    await LTStore.unlock(pwd);
-    gate.style.display = 'none';
-    await loadState();
-  } catch (e) {
-    showGateErr(e.message || '密码错误');
-    gateBtn.disabled = false; gateBtn.textContent = '进入';
-  }
+const cloudDialog = $('#cloud');
+const modeButton = $('#cloud-mode');
+function showWorkspace() {
+  modeButton.textContent = LTStore.isCloud() ? '云端 · 断开连接' : '本机 · 连接云端';
+  switchView('board');
+  $('.layout').inert = false;
 }
-gateBtn.addEventListener('click', doUnlock);
-gatePwd.addEventListener('keydown', e => { if (e.key === 'Enter') doUnlock(); });
-gatePwd.focus();
+
+modeButton.onclick = async () => {
+  if (!LTStore.isCloud()) return cloudDialog.showModal();
+  if (!confirm('忘记此设备的密钥并返回本机看板？云端任务会保留。')) return;
+  $('.layout').inert = true;
+  try {
+    await LTStore.disconnect();
+    location.reload();
+  } catch (e) {
+    $('.layout').inert = false;
+    alert(e.message);
+  }
+};
+$('#cancel-cloud').onclick = () => cloudDialog.close();
+cloudDialog.onclose = () => {
+  $('#cloud-form').reset();
+  $('#cloud-error').textContent = '';
+};
+cloudDialog.oncancel = e => {
+  if ($('#cancel-cloud').disabled) e.preventDefault();
+};
+$('#cloud-form').onsubmit = async e => {
+  e.preventDefault();
+  const submit = $('#cloud-form button[type=submit]');
+  submit.disabled = $('#cancel-cloud').disabled = true;
+  $('#cloud-error').textContent = '连接中…';
+  try {
+    await LTStore.unlock($('#cloud-password').value, $('#remember').checked);
+    cloudDialog.close();
+    $('#search').value = searchTerm = '';
+    activeBoardId = activeTask = null;
+    showWorkspace();
+  } catch (err) {
+    $('#cloud-error').textContent = err.message;
+  } finally {
+    submit.disabled = $('#cancel-cloud').disabled = false;
+  }
+};
+
+LTStore.start().catch(err => {
+  if (!LTStore.getDoc()) {
+    alert('本机数据读取失败，请检查浏览器存储权限');
+    throw err;
+  }
+  toast(err.message + '，当前为本机看板');
+}).then(showWorkspace);

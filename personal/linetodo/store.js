@@ -7,12 +7,15 @@
   if (!cfg || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) {
     console.error('[LT] LT_CONFIG 未正确配置，请编辑 config.js');
   }
-  const client = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  let client;
   const enc = new TextEncoder();
   const dec = new TextDecoder();
 
-  async function deriveKey(password, salt) {
-    const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  function importPassword(password) {
+    return crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  }
+
+  async function deriveKey(base, salt) {
     return crypto.subtle.deriveKey(
       { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
       base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
@@ -43,55 +46,100 @@
     return dec.decode(pt);
   }
 
-  // 首次使用时写入的示例数据，与原项目一致
-  function seedDoc() {
-    const step = (id, title) => ({ id, title, description: '', note: '', position: id, done: false, done_at: null });
-    const boards = [
-      { id: 1, name: '音乐夹', position: 1, tasks: [] },
-      { id: 2, name: '会计非常规事件', position: 2, tasks: [] },
-      { id: 3, name: '内衣', position: 3, tasks: [{ id: 1, board_id: 3, title: '做质检单', description: '内衣出口质检全流程', due_date: null, position: 1, steps: [step(1, '联系质检单代办'), step(2, '联系运输公司'), step(3, '付款'), step(4, '运样品过来'), step(5, '送检'), step(6, '拿到结果')] }] },
-      { id: 4, name: '服务', position: 4, tasks: [] },
-      { id: 5, name: '挖掘机', position: 5, tasks: [] },
-      { id: 6, name: '个人发展', position: 6, tasks: [] },
-      { id: 7, name: '文化交流', position: 7, tasks: [] }
-    ];
-    return { __lt: 'v1', boards, operations: [], seq: { board: 7, task: 1, step: 6 } };
+  const DOC_ID = cfg.DOC_ID || 'default';
+  const localId = 'linetodo.local.' + DOC_ID;
+  let doc, key, timer, dirty = false, pending = Promise.resolve();
+
+  // IndexedDB can store a non-extractable CryptoKey without storing the password.
+  function deviceKey(value) {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('linetodo-device', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('keys');
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('keys', value === undefined ? 'readonly' : 'readwrite');
+        const keys = tx.objectStore('keys');
+        const op = value === undefined ? keys.get(DOC_ID)
+          : value === null ? keys.delete(DOC_ID) : keys.put(value, DOC_ID);
+        tx.oncomplete = () => resolve(op.result);
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
   }
 
-  let doc = null, password = null, timer = null;
-  const DOC_ID = cfg.DOC_ID || 'default';
+  async function connect(base) {
+    if (!window.supabase) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+        const timeout = setTimeout(() => reject(Error('云端组件加载超时')), 10000);
+        script.onload = () => { clearTimeout(timeout); resolve(); };
+        script.onerror = () => { clearTimeout(timeout); reject(Error('云端组件加载失败')); };
+        document.head.appendChild(script);
+      });
+    }
+    if (!window.supabase) throw Error('云端组件未加载，请刷新重试');
+    client ||= window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    const { data, error } = await client.from('linetodo_doc').select('data').eq('id', DOC_ID).maybeSingle();
+    if (error || !data) throw Error('无法读取原云端看板，请检查网络或配置');
+    let cloud;
+    try {
+      cloud = JSON.parse(await decryptText(data.data, base));
+      if (cloud.__lt !== 'v1' || !Array.isArray(cloud.boards)) throw Error();
+    } catch {
+      throw Error('无法解密云端看板，请检查原密码');
+    }
+    doc = cloud;
+    key = base;
+  }
 
-  const store = {
-    async unlock(pwd) {
-      password = pwd;
-      const { data, error } = await client
-        .from('linetodo_doc').select('data').eq('id', DOC_ID).maybeSingle();
-      if (error && error.code !== 'PGRST116') {
-        console.error(error); throw new Error('数据库读取失败，请检查网络或配置');
-      }
-      if (!data) { doc = seedDoc(); await this.persistNow(); return; }
-      try {
-        const plain = await decryptText(data.data, pwd);
-        const obj = JSON.parse(plain);
-        if (obj.__lt !== 'v1') throw new Error('bad magic');
-        doc = obj;
-      } catch (e) {
-        throw new Error('密码错误');
-      }
+  window.LTStore = {
+    async start() {
+      const saved = localStorage.getItem(localId);
+      doc = saved ? JSON.parse(saved) : {
+        __lt: 'v1', boards: [{ id: 1, name: '收件箱', position: 1, tasks: [] }],
+        operations: [], seq: { board: 1, task: 0, step: 0 }
+      };
+      const base = await deviceKey().catch(() => null);
+      if (base) await connect(base);
     },
-    getDoc() { if (!doc) throw new Error('尚未解锁'); return doc; },
+    async unlock(pwd, remember) {
+      const base = await importPassword(pwd);
+      await connect(base);
+      try { await deviceKey(remember ? base : null); }
+      catch { if (remember) alert('设备无法记住密钥，下次请重新连接'); }
+    },
+    getDoc() { return doc; },
+    isCloud() { return !!key; },
+    async disconnect() {
+      await this.persistNow();
+      await deviceKey(null);
+    },
     schedulePersist() {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => this.persistNow().catch(e => console.error('[LT] 保存失败', e)), 250);
+      if (!key) {
+        try { localStorage.setItem(localId, JSON.stringify(doc)); }
+        catch { alert('本机保存失败，请立即备份并检查浏览器存储空间'); }
+        return;
+      }
+      dirty = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => this.persistNow().catch(e => alert(e.message)), 250);
     },
-    async persistNow() {
-      if (!doc) return;
-      const cipher = await encryptText(JSON.stringify(doc), password);
-      const { error } = await client
-        .from('linetodo_doc').upsert({ id: DOC_ID, data: cipher, updated_at: new Date().toISOString() });
-      if (error) throw new Error('保存失败: ' + error.message);
+    persistNow() {
+      clearTimeout(timer);
+      if (!dirty) return pending;
+      dirty = false;
+      const snapshot = JSON.stringify(doc);
+      pending = pending.catch(() => {}).then(async () => {
+        const cipher = await encryptText(snapshot, key);
+        const { error } = await client.from('linetodo_doc')
+          .update({ data: cipher, updated_at: new Date().toISOString() })
+          .eq('id', DOC_ID).select('id').single();
+        if (error) throw Error('云端保存失败，请检查网络');
+      }).catch(e => { dirty = true; throw e; });
+      return pending;
     }
   };
-
-  window.LTStore = store;
 })();
