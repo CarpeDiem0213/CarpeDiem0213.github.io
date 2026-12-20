@@ -2,7 +2,12 @@
   const el = id => document.getElementById(id);
   const teamPage = !!el('credentials');
   const notify = message => {
-    if (teamPage) el('notice').textContent = message;
+    if (teamPage) {
+      const notice=el('notice');
+      const dialog=['management','createDialog'].map(el).find(d=>d.open);
+      if(dialog) dialog.prepend(notice);
+      notice.textContent=message;
+    }
     else alert(message);
   };
   if (!window.supabase) return notify('登录组件加载失败，请刷新页面。');
@@ -28,7 +33,7 @@
     const project = new URLSearchParams(location.search).get('team');
     let rev,doc,role,pending=Promise.resolve(),unsaved=0,failed=false;
     const status = el('cloud-mode');
-    const leave = () => location.replace(teamUrl+'?v=3');
+    const leave = () => location.replace(teamUrl+'?v=4');
     window.addEventListener('beforeunload',e=>{
       if (unsaved) { e.preventDefault(); e.returnValue=''; }
     });
@@ -141,25 +146,94 @@
         el('employee').value=m.email;el('role').value=m.role;el('employee').focus();
       }));
     }
-    el('management').scrollIntoView({block:'nearest'});
+    if(!el('management').open) el('management').showModal();
   }
-  async function taskList(project,box){
-    const {doc}=await rpc('read',project.id);
+  function node(tag,cls,text){
+    const item=document.createElement(tag);
+    item.className=cls;
+    if(text!=null)item.textContent=text;
+    return item;
+  }
+  let cards=[];
+  function filterCards(){
+    const term=(el('teamSearch').value||'').trim().toLowerCase();
+    for(const {link,words} of cards) link.hidden=!words.includes(term);
+  }
+  el('teamSearch').oninput=filterCards;
+  for(const [id,dir] of [['prev',-1],['next',1]]){
+    el(id).onclick=()=>el('projects').scrollBy({left:dir*284,behavior:'smooth'});
+  }
+  el('newProject').onclick=()=>el('createDialog').showModal();
+  el('cancelCreate').onclick=()=>el('createDialog').close();
+  el('closeManage').onclick=()=>el('management').close();
+  for(const id of ['createDialog','management']) el(id).onclose=()=>{
+    el('home').before(el('notice'));
+    notify('');
+  };
+  function drawProject(project,owner){
+    const {doc}=project;
+    const url='./?team='+project.id;
+    const column=node('div','column');
+    const head=node('div','col-head');
+    const heading=node('div','col-title');
+    const title=node('a','',project.name);
+    title.href=url;
+    const box=node('div','col-body');
     const links=[];
-    for(const board of doc.boards){
+    if(doc) for(const board of doc.boards){
       for(const task of board.tasks){
-        const link=document.createElement('a');
+        const link=node('a','card');
         link.href='./?'+new URLSearchParams({team:project.id,task:task.id});
-        link.textContent=task.title;
-        const progress=document.createElement('small');
-        progress.textContent=task.steps.length ?
-          task.steps.filter(s=>s.done).length+' / '+task.steps.length+' 步' : '查看 →';
-        link.append(progress);
+        const row=node('div','card-row');
+        const body=node('div','card-body');
+        body.append(node('div','card-title',task.title));
+        if(task.description)body.append(node('div','card-desc',task.description));
+        const n=task.steps.length, done=task.steps.filter(s=>s.done).length;
+        row.append(node('span',n&&done===n?'card-check done':'card-check'),body);
+        link.append(row);
+        if(n||task.due_date){
+          const foot=node('div','card-foot');
+          if(task.due_date) foot.append(node('span','card-due','📅 '+task.due_date));
+          if(n){
+            const meta=node('span','card-meta'), bar=node('span','progress'), fill=node('i','');
+            fill.style.width=Math.round(done/n*100)+'%';
+            bar.append(fill);
+            meta.append(bar,node('span','',done+'/'+n));
+            foot.append(meta);
+          }
+          link.append(foot);
+        }
+        cards.push({link,words:[task.title,task.description,...task.steps.map(s=>s.title)].join(' ').toLowerCase()});
         links.push(link);
       }
     }
-    box.replaceChildren(...links);
-    if(!links.length) box.textContent='暂无任务';
+    const count=doc?String(links.length):'—';
+    const nav=button('#  '+project.name,()=>column.scrollIntoView({behavior:'smooth',block:'nearest',inline:'start'}));
+    nav.className='nav-item';
+    nav.append(node('span','count',count));
+    el('projectNav').append(nav);
+    heading.append(node('span','folder-ico','📁'),title,node('span','count',count));
+    const menu=node('details','col-menu'), actions=node('div','');
+    const choice=(label,fn)=>actions.append(button(label,()=>{menu.open=false;return fn();}));
+    choice('打开项目',()=>location.assign(url));
+    if(owner||project.role==='manager') choice('改名',async()=>{
+      const name=prompt('项目名称',project.name)?.trim();
+      if(name){await rpc('rename',project.id,{name});await home();}
+    });
+    if(owner) choice('邀请与权限',()=>manage(project));
+    const toggle=node('summary','','•••');
+    toggle.title=project.name+' · 项目菜单';
+    menu.append(toggle,actions);
+    head.append(heading,menu);
+    box.append(...links);
+    if(!doc)box.textContent='未能加载，请刷新重试。';
+    column.append(head,box);
+    if(doc&&project.role!=='viewer'){
+      const bottom=node('div','col-add'),add=node('a','add-card',doc.boards.length?'＋ 添加任务':'＋ 新版块');
+      add.href=url+'&add=1';
+      bottom.append(add);column.append(bottom);
+    }
+    el('projects').append(column);
     return links.length;
   }
   async function home(){
@@ -170,38 +244,29 @@
     el('account').textContent=session.user.email;
     const {owner,projects}=await rpc('list');
     el('join').hidden=!(pid && token && !owner);
-    el('create').hidden=!owner;
-    el('welcome').textContent=owner?'所有者 · 创建项目后可按项目邀请员工。个人看板不会自动分享。':
-      projects.length?'仅显示已授权的项目。':'尚无授权项目，请使用管理员发给你的邀请链接。';
+    el('newProject').hidden=el('create').hidden=!owner;
     el('projects').replaceChildren();
-    const previews=[];
-    for(const project of projects){
-      const row=line(el('projects'),project.name+' · '+(roles[project.role]||'所有者'));
-      row.append(button('打开看板',()=>location.assign('./?team='+project.id)));
-      if(owner||project.role==='manager') row.append(button('改名',async()=>{
-        const name=prompt('项目名称',project.name)?.trim();
-        if(name){await rpc('rename',project.id,{name});await home();}
-      }));
-      if(owner) row.append(button('邀请与权限',()=>manage(project)));
-      const box=document.createElement('div');
-      box.className='task-list';
-      box.textContent='正在读取任务…';
-      row.append(box);
-      previews.push(taskList(project,box).catch(()=>{
-        box.textContent='未能加载任务，请刷新或检查项目权限。';
-        return null;
-      }));
-    }
-    if(!projects.length) return;
-    const counts=await Promise.all(previews);
-    el('welcome').textContent=(owner?'所有者 · ':'')+projects.length+' 个项目 · '+
-      counts.reduce((n,c)=>n+(c||0),0)+' 个任务'+(counts.includes(null)?'（部分项目未加载）':'');
+    el('projectNav').replaceChildren();
+    cards=[];
+    el('welcome').textContent='正在读取看板…';
+    await Promise.all(projects.map(async project=>{
+      try{project.doc=(await rpc('read',project.id)).doc;}
+      catch{project.doc=null;}
+    }));
+    const position=p=>p.doc?.boards[0]?.position??Infinity;
+    projects.sort((a,b)=>position(a)-position(b));
+    let total=0;
+    for(const project of projects)total+=drawProject(project,owner);
+    filterCards();
+    el('welcome').textContent=projects.length?projects.length+' 个项目 · '+total+' 个任务'+
+      (projects.some(p=>!p.doc)?'（部分项目未加载）':''):
+      owner?'点击「新项目」开始使用':'暂无授权项目，请使用邀请链接。';
   }
   el('create').onsubmit=guard(async()=>{
     const name=el('projectName').value.trim();
     if(!name) throw Error('请输入项目名称');
     const id=await rpc('create',null,{name});
-    el('create').reset();await home();await manage({id,name});
+    el('create').reset();el('createDialog').close();await home();await manage({id,name});
   });
   el('invite').onsubmit=guard(async()=>{
     const project=current;

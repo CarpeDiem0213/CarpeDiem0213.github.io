@@ -816,10 +816,10 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const team = params.get('team');
   if (!team && params.get('local') !== '1') return;
-  $('#cloud-mode').onclick = () => location.assign('./team.html?v=3');
+  $('#cloud-mode').onclick = () => location.assign('./team.html?v=4');
   try {
     if (team) {
-      for (const src of ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','./team.js?v=3']) {
+      for (const src of ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','./team.js?v=4']) {
         await new Promise((resolve,reject)=>{
           const script=document.createElement('script');
           script.src=src;
@@ -836,6 +836,12 @@ async function boot() {
     }
     await loadState();
     $('.layout').inert=false;
+    if (team && params.has('add') && LTStore.canEdit()) {
+      const add = $('#view-board [data-act="add-task"]');
+      (add || $('#btn-add-board')).click();
+      params.delete('add');
+      history.replaceState(null,'','?'+params);
+    }
     if (team && params.has('task')) {
       const id = Number(params.get('task'));
       const board = state.find(b => b.tasks.some(t => t.id === id));

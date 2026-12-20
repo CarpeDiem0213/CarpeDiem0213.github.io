@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>团队工作区 · 线性 Todo</title>
-<link rel="stylesheet" href="./styles.css?v=team1">
+<link rel="stylesheet" href="./styles.css?v=team4">
 <style>
 body{display:block;overflow:auto;height:auto}
 main{width:min(840px,92%);margin:6vh auto}
@@ -27,10 +27,37 @@ input{flex:1;width:100%}
 #notice{color:#ffca83;position:sticky;top:0;background:var(--bg);text-align:center;padding:10px}
 #notice:empty,[hidden]{display:none!important}
 #roles{margin-top:28px}
-.task-list{flex-basis:100%;display:grid;gap:4px}
-.task-list a{display:flex;gap:10px;justify-content:space-between;align-items:center;color:var(--text);padding:9px 12px;background:var(--panel-2);border-radius:6px}
-.task-list a:hover,.task-list a:focus-visible{background:var(--panel-3);color:#aac5ff}
-.task-list small{white-space:nowrap}
+main:has(#home:not([hidden])){width:100%;margin:0}
+main:has(#home:not([hidden]))>header{display:none}
+#home{height:100dvh}
+#home .btn{padding:6px 12px}
+#home .nav-item{background:none;border:0;text-align:left}
+#home .nav-item:hover{background:var(--panel-2)}
+#home .user-name,.col-title a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+#home .nav-item .count{flex:none}
+#home .sidebar{width:210px}
+#projects{flex-wrap:nowrap;scroll-padding:18px}
+#projects .column{flex:0 0 270px}
+#projects .col-body{flex:0 1 auto}
+#projects .card{flex:none;color:var(--text)}
+#projects .card:hover{background:var(--panel-3)}
+#projects .col-title{min-width:0}
+#projects .col-title a:hover{color:var(--accent)}
+#projects .col-menu{position:relative;flex:none}
+#projects .col-menu summary{list-style:none;cursor:pointer;letter-spacing:2px;color:var(--muted);padding:4px}
+#projects .col-menu[open] div{display:grid;position:absolute;right:0;top:100%;background:var(--panel-3);padding:6px;border-radius:8px;box-shadow:var(--shadow);min-width:116px;z-index:2}
+#projects .col-menu button{padding:8px;color:var(--text);font-size:13px;text-align:left}
+#projects .col-menu button:hover{background:var(--panel)}
+#projects .add-card{display:block}
+#projects .card-check{pointer-events:none}
+#welcome{color:var(--muted);font-size:13px}
+#notice:not(:empty){position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:5}
+dialog{margin:auto;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(620px,94vw);max-height:90dvh}
+dialog::backdrop{background:#0009}
+dialog .icon-btn{float:right}
+#tools{margin-left:auto;display:flex;gap:8px}
+#teamSearch{flex:0 1 220px;width:220px}
+@media(max-width:760px){#home .sidebar{display:none}#home .topbar{gap:8px;flex-wrap:wrap}#home .view-tabs{padding:8px}#teamSearch{width:100%;flex:auto}#home .btn{padding:6px 9px}#projects{padding:12px;scroll-snap-type:x proximity}#projects .column{scroll-snap-align:start}}
 </style>
 </head>
 <body>
@@ -50,14 +77,37 @@ input{flex:1;width:100%}
 </section>
 <section id="reset" hidden><h1>设置新密码</h1><p>共用此账号的 Ozon 登录密码也会更新。</p>
 <form id="recovery"><input aria-label="新密码" type="password" id="newPassword" required minlength="10" autocomplete="new-password" placeholder="至少 10 个字符"><button class="btn primary">保存新密码</button></form></section>
-<section id="home" hidden>
-<div class="row"><strong id="account"></strong><button class="btn" id="logout">退出登录</button></div>
-<p id="welcome"></p>
-<button class="btn primary" id="join" hidden>接受本次项目邀请</button>
-<div id="projects"></div>
+<div id="home" class="layout" hidden>
+  <aside class="sidebar">
+    <div class="side-user"><span class="avatar">C</span><strong class="user-name" id="account"></strong></div>
+    <div class="side-section">我的项目</div>
+    <nav class="side-projects" id="projectNav"></nav>
+    <a class="nav-item" href="./?local=1" style="margin-top:auto">本机看板 ↗</a>
+  </aside>
+  <div class="content">
+    <div class="topbar">
+      <strong>我的项目</strong>
+      <span id="welcome"></span>
+      <div class="top-actions"><input type="search" class="search" id="teamSearch" placeholder="搜索任务 / 步骤…" aria-label="搜索任务或步骤"><button class="btn" id="logout">退出登录</button></div>
+    </div>
+    <div class="view-tabs">
+      <span class="view-tab active">看板</span>
+      <button class="btn primary" id="join" hidden>接受本次项目邀请</button>
+      <div id="tools">
+        <button class="btn" id="prev" aria-label="向左滚动">‹</button><button class="btn" id="next" aria-label="向右滚动">›</button>
+        <button class="btn small" id="newProject" hidden>＋ 新项目</button>
+      </div>
+    </div>
+    <div id="projects" class="board"></div>
+  </div>
+</div>
+<dialog id="createDialog">
+<button class="icon-btn" id="cancelCreate" aria-label="关闭">✕</button>
+<h2>创建项目</h2>
 <form id="create" class="row" hidden><input required maxlength="80" id="projectName" placeholder="新团队项目名称" aria-label="项目名称"><button class="btn primary">创建项目</button></form>
-</section>
-<section id="management" hidden>
+</dialog>
+<dialog id="management">
+<button class="icon-btn" id="closeManage" aria-label="关闭权限管理">✕</button>
 <h2 id="projectTitle"></h2>
 <p>只有你能邀请和管理成员。每个项目单独授权，其他项目默认不可见。</p>
 <form id="invite" class="row"><input required type="email" id="employee" placeholder="员工邮箱" aria-label="员工邮箱">
@@ -66,9 +116,9 @@ input{flex:1;width:100%}
 <div id="linkBox" hidden><p>请私下发给对应员工。链接绑定邮箱，48 小时内一次有效。重新生成会使旧链接失效。</p>
 <div class="row"><input id="link" readonly aria-label="邀请链接"><button id="copy" class="btn">复制链接</button></div></div>
 <div id="roles"></div>
-</section>
+</dialog>
 </main>
 <script src="./config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./team.js?v=3"></script>
+<script src="./team.js?v=4"></script>
 </body></html>

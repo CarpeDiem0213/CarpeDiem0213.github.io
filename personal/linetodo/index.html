@@ -5,7 +5,7 @@
   <script>
     const routeParams = new URLSearchParams(location.search);
     if (!routeParams.get('team') && routeParams.get('local') !== '1') {
-      location.replace('./team.html?v=3' + location.hash);
+      location.replace('./team.html?v=4' + location.hash);
     }
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -165,6 +165,6 @@
 
   <script src="./config.js?v=team2"></script>
   <script src="./store.js?v=team2"></script>
-  <script src="./app.js?v=team3"></script>
+  <script src="./app.js?v=team4"></script>
 </body>
 </html>
