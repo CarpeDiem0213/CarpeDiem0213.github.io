@@ -4,20 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>线性 Todo · 看板 + 线性阶段</title>
-  <link rel="stylesheet" href="./styles.css?v=20261220-2" />
+  <link rel="stylesheet" href="./styles.css?v=team2" />
 </head>
 <body>
-  <dialog id="cloud" class="gate-card" aria-labelledby="cloud-title">
-    <form id="cloud-form">
-      <h2 id="cloud-title" class="gate-title">连接原云端看板</h2>
-      <p class="gate-sub">本机任务只保存在当前浏览器，不会与云端合并。输入原密码可读取已有云端任务。</p>
-      <input id="cloud-password" class="gate-input" type="password" required placeholder="原云端密码" autocomplete="current-password" />
-      <p><label><input id="remember" type="checkbox" /> 记住此设备，下次自动连接</label></p>
-      <button class="gate-btn" type="submit">连接云端</button>
-      <div id="cloud-error" class="gate-err" role="alert"></div>
-      <button class="btn" type="button" id="cancel-cloud">返回本机看板</button>
-    </form>
-  </dialog>
+
 
   <div class="layout" inert>
 
@@ -49,7 +39,7 @@
         </nav>
         <div class="top-actions">
           <input id="search" class="search" type="text" placeholder="搜索任务 / 步骤…" />
-          <button id="cloud-mode" class="btn">本机 · 连接云端</button>
+          <button id="cloud-mode" class="btn">本机 · 团队登录</button>
           <button id="btn-ima" class="btn primary">💾 备份到 ima</button>
         </div>
       </header>
@@ -167,8 +157,8 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./config.js?v=20261220-2"></script>
-  <script src="./store.js?v=20261220-2"></script>
-  <script src="./app.js?v=20261220-2"></script>
+  <script src="./config.js?v=team2"></script>
+  <script src="./store.js?v=team2"></script>
+  <script src="./app.js?v=team2"></script>
 </body>
 </html>

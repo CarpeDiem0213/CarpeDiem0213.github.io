@@ -17,6 +17,14 @@
   --shadow: 0 8px 30px rgba(0,0,0,.45);
 }
 
+.readonly :is(#btn-add-board,#btn-add-step,#btn-del-task,.col-menu,.col-add,.flow-add-input,.card-check,.step-actions,[data-act="add-task"]){display:none!important}
+.readonly .flow-step{pointer-events:none}
+#cloud-mode{white-space:nowrap}
+@media(max-width:680px){
+  .topbar{flex-wrap:wrap;height:auto;gap:6px;padding:8px}
+  .top-actions{flex-wrap:wrap;max-width:100%}
+  .top-actions .search{min-width:80px;width:120px}
+}
 * { box-sizing: border-box; }
 /* 表单控件默认不继承字体，显式继承以保证全局 Calibri 统一 */
 input, textarea, button, select { font-family: inherit; }

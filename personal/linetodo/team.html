@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>团队工作区 · 线性 Todo</title>
+<link rel="stylesheet" href="./styles.css?v=team1">
+<style>
+body{display:block;overflow:auto;height:auto}
+main{width:min(840px,92%);margin:6vh auto}
+header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:24px}
+header strong{font-size:18px}
+a{color:#aac5ff;text-decoration:none}
+section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,4vw,32px);margin:18px 0}
+h1,h2{margin:0 0 16px}h2{font-size:18px}
+p,small{color:#a9b3c7;line-height:1.65}
+#login,#reset{max-width:430px;margin:11vh auto 0}
+label{display:block;margin:16px 0 6px}
+input,select{background:var(--bg);border:1px solid var(--line-2);border-radius:8px;padding:11px;color:inherit;min-width:0;max-width:100%}
+input{flex:1;width:100%}
+.btn{padding:10px 16px;cursor:pointer}
+#login .primary,#reset .primary{width:100%;margin:20px 0 12px}
+.entry{border-top:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}
+.entry strong{flex:1;min-width:140px}
+#notice{color:#ffca83;position:sticky;top:0;background:var(--bg);text-align:center;padding:10px}
+#notice:empty,[hidden]{display:none!important}
+#roles{margin-top:28px}
+</style>
+</head>
+<body>
+<main>
+<header><strong>线性 Todo　/　团队工作区</strong><a href="./">返回本机看板 →</a></header>
+<div id="notice" role="status" aria-live="polite">正在检查登录状态…</div>
+<section id="login" hidden>
+<h1>团队登录</h1>
+<p id="hint">仅限受邀成员。已有同一项目的 Ozon 账号可使用原邮箱和密码。</p>
+<form id="credentials">
+<label for="email">邮箱</label><input required type="email" id="email" autocomplete="username">
+<label for="password">密码</label><input required type="password" id="password" autocomplete="current-password">
+<button class="btn primary" id="signIn">登录</button>
+</form>
+<div class="row"><button class="btn" id="signup" hidden>首次加入，设置密码</button>
+<button class="btn" id="forgot" hidden>忘记密码</button></div>
+</section>
+<section id="reset" hidden><h1>设置新密码</h1><p>共用此账号的 Ozon 登录密码也会更新。</p>
+<form id="recovery"><input aria-label="新密码" type="password" id="newPassword" required minlength="10" autocomplete="new-password" placeholder="至少 10 个字符"><button class="btn primary">保存新密码</button></form></section>
+<section id="home" hidden>
+<div class="row"><strong id="account"></strong><button class="btn" id="logout">退出登录</button></div>
+<p id="welcome"></p>
+<button class="btn primary" id="join" hidden>接受本次项目邀请</button>
+<div id="projects"></div>
+<form id="create" class="row" hidden><input required maxlength="80" id="projectName" placeholder="新团队项目名称" aria-label="项目名称"><button class="btn primary">创建项目</button></form>
+</section>
+<section id="management" hidden>
+<h2 id="projectTitle"></h2>
+<p>只有你能邀请和管理成员。每个项目单独授权，其他项目默认不可见。</p>
+<form id="invite" class="row"><input required type="email" id="employee" placeholder="员工邮箱" aria-label="员工邮箱">
+<select id="role" aria-label="分配角色"></select><button class="btn primary">生成邀请链接</button></form>
+<p>只读可查看和导出。员工可编辑项目内全部看板与任务，包括删除。项目主管还可修改项目名称。</p>
+<div id="linkBox" hidden><p>请私下发给对应员工。链接绑定邮箱，48 小时内一次有效。重新生成会使旧链接失效。</p>
+<div class="row"><input id="link" readonly aria-label="邀请链接"><button id="copy" class="btn">复制链接</button></div></div>
+<div id="roles"></div>
+</section>
+</main>
+<script src="./config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./team.js?v=2"></script>
+</body></html>

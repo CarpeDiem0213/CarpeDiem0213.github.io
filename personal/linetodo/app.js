@@ -107,6 +107,7 @@ const insertStep = (doc, t, title, description, afterStepId, nextId) => {
 
 // 路由所有原 /api/* 调用到本地内存 + Supabase 加密持久化
 const api = async (method, url, body) => {
+  if (method !== 'GET' && LTStore.canEdit && !LTStore.canEdit()) throw Error('当前看板不可编辑');
   const doc = LTStore.getDoc();
   const path = url.split('?')[0];
   const q = new URLSearchParams(url.includes('?') ? url.split('?')[1] : '');
@@ -297,7 +298,7 @@ const fmtDue = (ymd) => {
 const renderCard = (boardId, t) => {
   const card = document.createElement('div');
   card.className = 'card';
-  card.draggable = true;
+  card.draggable = !LTStore.canEdit || LTStore.canEdit();
   const pct = t.total ? Math.round(t.doneCount / t.total * 100) : 0;
   const dueHTML = t.due_date
     ? `<div class="card-due ${dueClass(t.due_date)}">📅 ${esc(fmtDue(t.due_date))}</div>`
@@ -337,6 +338,7 @@ const renderCard = (boardId, t) => {
 };
 
 const handleDrop = async (movedId, targetBoardId, beforeTaskId) => {
+  if (LTStore.canEdit && !LTStore.canEdit()) return;
   const fromBoard = state.find(b => b.tasks.some(t => t.id === movedId));
   if (!fromBoard) return;
   const moved = fromBoard.tasks.find(t => t.id === movedId);
@@ -810,56 +812,33 @@ $('#btn-download-ima').addEventListener('click', () => {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const cloudDialog = $('#cloud');
-const modeButton = $('#cloud-mode');
-function showWorkspace() {
-  modeButton.textContent = LTStore.isCloud() ? '云端 · 断开连接' : '本机 · 连接云端';
-  switchView('board');
-  $('.layout').inert = false;
+async function boot() {
+  const team = new URLSearchParams(location.search).has('team');
+  $('#cloud-mode').onclick = () => location.assign('./team.html');
+  try {
+    if (team) {
+      for (const src of ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','./team.js?v=2']) {
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement('script');
+          script.src=src;
+          script.onload=resolve;
+          script.onerror=()=>reject(Error('团队组件加载失败'));
+          document.head.appendChild(script);
+        });
+      }
+      if (!LTStore.canEdit) throw Error('团队服务暂时不可用');
+    }
+    await LTStore.start();
+    if(team && !LTStore.canEdit()){
+      $$('#task-modal input,#task-modal textarea,#task-modal select').forEach(field=>field.disabled=true);
+    }
+    await loadState();
+    $('.layout').inert=false;
+  } catch(error) {
+    if(team){
+      alert(error.message+' 请返回团队页重新登录或检查项目权限。');
+      location.replace('./team.html');
+    } else alert('本机数据读取失败，请检查浏览器存储权限。');
+  }
 }
-
-modeButton.onclick = async () => {
-  if (!LTStore.isCloud()) return cloudDialog.showModal();
-  if (!confirm('忘记此设备的密钥并返回本机看板？云端任务会保留。')) return;
-  $('.layout').inert = true;
-  try {
-    await LTStore.disconnect();
-    location.reload();
-  } catch (e) {
-    $('.layout').inert = false;
-    alert(e.message);
-  }
-};
-$('#cancel-cloud').onclick = () => cloudDialog.close();
-cloudDialog.onclose = () => {
-  $('#cloud-form').reset();
-  $('#cloud-error').textContent = '';
-};
-cloudDialog.oncancel = e => {
-  if ($('#cancel-cloud').disabled) e.preventDefault();
-};
-$('#cloud-form').onsubmit = async e => {
-  e.preventDefault();
-  const submit = $('#cloud-form button[type=submit]');
-  submit.disabled = $('#cancel-cloud').disabled = true;
-  $('#cloud-error').textContent = '连接中…';
-  try {
-    await LTStore.unlock($('#cloud-password').value, $('#remember').checked);
-    cloudDialog.close();
-    $('#search').value = searchTerm = '';
-    activeBoardId = activeTask = null;
-    showWorkspace();
-  } catch (err) {
-    $('#cloud-error').textContent = err.message;
-  } finally {
-    submit.disabled = $('#cancel-cloud').disabled = false;
-  }
-};
-
-LTStore.start().catch(err => {
-  if (!LTStore.getDoc()) {
-    alert('本机数据读取失败，请检查浏览器存储权限');
-    throw err;
-  }
-  toast(err.message + '，当前为本机看板');
-}).then(showWorkspace);
+boot();
