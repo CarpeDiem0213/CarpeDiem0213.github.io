@@ -28,7 +28,7 @@
     const project = new URLSearchParams(location.search).get('team');
     let rev,doc,role,pending=Promise.resolve(),unsaved=0,failed=false;
     const status = el('cloud-mode');
-    const leave = () => location.replace(teamUrl);
+    const leave = () => location.replace(teamUrl+'?v=3');
     window.addEventListener('beforeunload',e=>{
       if (unsaved) { e.preventDefault(); e.returnValue=''; }
     });
@@ -50,7 +50,7 @@
         }
         if (!['board','task','step'].every(k=>Number.isSafeInteger(doc.seq[k]))) throw Error('项目序号错误');
         document.querySelector('.user-name').textContent=projectData.name;
-        status.textContent='团队 · '+(roles[role]||'所有者');
+        status.textContent='返回我的任务';
         if (role==='viewer') document.body.classList.add('readonly');
         client.auth.onAuthStateChange((event,session)=>{
           if (event==='SIGNED_OUT' || (session && event==='SIGNED_IN' && session.user.id!==initialUser)) leave();
@@ -77,7 +77,7 @@
           if(failed) return;
           rev=await rpc('save',project,{rev,doc:snapshot});
           unsaved--;
-          if(!unsaved) status.textContent='团队 · 已保存';
+          if(!unsaved) status.textContent='返回我的任务 · 已保存';
         }).catch(e=>{
           failed=true;
           status.textContent='未保存 · 返回团队';
@@ -143,6 +143,25 @@
     }
     el('management').scrollIntoView({block:'nearest'});
   }
+  async function taskList(project,box){
+    const {doc}=await rpc('read',project.id);
+    const links=[];
+    for(const board of doc.boards){
+      for(const task of board.tasks){
+        const link=document.createElement('a');
+        link.href='./?'+new URLSearchParams({team:project.id,task:task.id});
+        link.textContent=task.title;
+        const progress=document.createElement('small');
+        progress.textContent=task.steps.length ?
+          task.steps.filter(s=>s.done).length+' / '+task.steps.length+' 步' : '查看 →';
+        link.append(progress);
+        links.push(link);
+      }
+    }
+    box.replaceChildren(...links);
+    if(!links.length) box.textContent='暂无任务';
+    return links.length;
+  }
   async function home(){
     const {data:{session}}=await client.auth.getSession();
     if (!session) {el('login').hidden=false;return;}
@@ -155,6 +174,7 @@
     el('welcome').textContent=owner?'所有者 · 创建项目后可按项目邀请员工。个人看板不会自动分享。':
       projects.length?'仅显示已授权的项目。':'尚无授权项目，请使用管理员发给你的邀请链接。';
     el('projects').replaceChildren();
+    const previews=[];
     for(const project of projects){
       const row=line(el('projects'),project.name+' · '+(roles[project.role]||'所有者'));
       row.append(button('打开看板',()=>location.assign('./?team='+project.id)));
@@ -163,7 +183,19 @@
         if(name){await rpc('rename',project.id,{name});await home();}
       }));
       if(owner) row.append(button('邀请与权限',()=>manage(project)));
+      const box=document.createElement('div');
+      box.className='task-list';
+      box.textContent='正在读取任务…';
+      row.append(box);
+      previews.push(taskList(project,box).catch(()=>{
+        box.textContent='未能加载任务，请刷新或检查项目权限。';
+        return null;
+      }));
     }
+    if(!projects.length) return;
+    const counts=await Promise.all(previews);
+    el('welcome').textContent=(owner?'所有者 · ':'')+projects.length+' 个项目 · '+
+      counts.reduce((n,c)=>n+(c||0),0)+' 个任务'+(counts.includes(null)?'（部分项目未加载）':'');
   }
   el('create').onsubmit=guard(async()=>{
     const name=el('projectName').value.trim();
@@ -230,6 +262,10 @@
     const {error}=await client.auth.updateUser({password:el('newPassword').value});
     if(error) throw Error('密码更新失败，请重新申请链接并使用不同的新密码。');
     location.replace(teamUrl);
+  });
+  window.addEventListener('pageshow',event=>{if(event.persisted) location.reload();});
+  client.auth.onAuthStateChange(event=>{
+    if(event==='SIGNED_OUT' && !el('home').hidden) location.reload();
   });
   guard(async()=>{
     const {data:{session}}=await client.auth.getSession();

@@ -27,15 +27,19 @@ input{flex:1;width:100%}
 #notice{color:#ffca83;position:sticky;top:0;background:var(--bg);text-align:center;padding:10px}
 #notice:empty,[hidden]{display:none!important}
 #roles{margin-top:28px}
+.task-list{flex-basis:100%;display:grid;gap:4px}
+.task-list a{display:flex;gap:10px;justify-content:space-between;align-items:center;color:var(--text);padding:9px 12px;background:var(--panel-2);border-radius:6px}
+.task-list a:hover,.task-list a:focus-visible{background:var(--panel-3);color:#aac5ff}
+.task-list small{white-space:nowrap}
 </style>
 </head>
 <body>
 <main>
-<header><strong>线性 Todo　/　团队工作区</strong><a href="./">返回本机看板 →</a></header>
+<header><strong>线性 Todo　/　我的任务</strong><a href="./?local=1">仅查看本机看板 →</a></header>
 <div id="notice" role="status" aria-live="polite">正在检查登录状态…</div>
 <section id="login" hidden>
 <h1>团队登录</h1>
-<p id="hint">仅限受邀成员。已有同一项目的 Ozon 账号可使用原邮箱和密码。</p>
+<p id="hint">登录后查看云端项目和任务。已有同一项目的 Ozon 账号可使用原邮箱和密码。</p>
 <form id="credentials">
 <label for="email">邮箱</label><input required type="email" id="email" autocomplete="username">
 <label for="password">密码</label><input required type="password" id="password" autocomplete="current-password">
@@ -66,5 +70,5 @@ input{flex:1;width:100%}
 </main>
 <script src="./config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./team.js?v=2"></script>
+<script src="./team.js?v=3"></script>
 </body></html>

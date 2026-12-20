@@ -813,11 +813,13 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function boot() {
-  const team = new URLSearchParams(location.search).has('team');
-  $('#cloud-mode').onclick = () => location.assign('./team.html');
+  const params = new URLSearchParams(location.search);
+  const team = params.get('team');
+  if (!team && params.get('local') !== '1') return;
+  $('#cloud-mode').onclick = () => location.assign('./team.html?v=3');
   try {
     if (team) {
-      for (const src of ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','./team.js?v=2']) {
+      for (const src of ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','./team.js?v=3']) {
         await new Promise((resolve,reject)=>{
           const script=document.createElement('script');
           script.src=src;
@@ -834,6 +836,14 @@ async function boot() {
     }
     await loadState();
     $('.layout').inert=false;
+    if (team && params.has('task')) {
+      const id = Number(params.get('task'));
+      const board = state.find(b => b.tasks.some(t => t.id === id));
+      if (board) await openTask(board.id,id);
+      else toast('这条任务已移除，请查看当前看板。');
+      params.delete('task');
+      history.replaceState(null,'','?'+params);
+    }
   } catch(error) {
     if(team){
       alert(error.message+' 请返回团队页重新登录或检查项目权限。');

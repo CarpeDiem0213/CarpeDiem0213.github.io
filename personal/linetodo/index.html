@@ -2,6 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    const routeParams = new URLSearchParams(location.search);
+    if (!routeParams.get('team') && routeParams.get('local') !== '1') {
+      location.replace('./team.html?v=3' + location.hash);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>线性 Todo · 看板 + 线性阶段</title>
   <link rel="stylesheet" href="./styles.css?v=team2" />
@@ -159,6 +165,6 @@
 
   <script src="./config.js?v=team2"></script>
   <script src="./store.js?v=team2"></script>
-  <script src="./app.js?v=team2"></script>
+  <script src="./app.js?v=team3"></script>
 </body>
 </html>
